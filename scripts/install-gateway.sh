@@ -3,7 +3,7 @@ set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo 'Run as root'; exit 1; }
 ROOT=/opt/zenxcloud-routing
 apt-get update
-apt-get install -y python3 python3-venv python3-pip curl ca-certificates wireguard-tools iproute2 iptables openssl
+apt-get install -y python3 python3-venv curl ca-certificates wireguard-tools iproute2 iptables openssl
 install -d -m 0750 "$ROOT" /var/lib/zenxcloud-routing
 cp -a . "$ROOT/"
 python3 -m venv "$ROOT/venv"
