@@ -27,7 +27,7 @@ sudo env \
   bash -c 'curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Routing/main/scripts/one-click-node.sh | bash'
 ```
 
-This installs the heartbeat service only. WireGuard tunnel setup is a separate documented step. Node token is a secret; never publish it or commit it.
+This installs the heartbeat service. To also configure the node-side WireGuard interface in the same run, additionally export `ZENXCLOUD_GATEWAY_ENDPOINT`, `ZENXCLOUD_GATEWAY_PUBLIC_KEY`, and `ZENXCLOUD_NODE_ADDRESS` before running the command. The gateway peer still needs to be registered with `scripts/add-wireguard-peer.sh`. Node token and private WireGuard key are secrets; never publish them or commit them.
 
 ## Scope warning
 
