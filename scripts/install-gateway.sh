@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo 'Run as root'; exit 1; }
+ROOT=/opt/zenxcloud-routing
+apt-get update
+apt-get install -y python3 python3-venv python3-pip curl ca-certificates wireguard-tools iproute2 iptables openssl
+install -d -m 0750 "$ROOT" /var/lib/zenxcloud-routing
+cp -a . "$ROOT/"
+python3 -m venv "$ROOT/venv"
+"$ROOT/venv/bin/pip" install --upgrade pip
+"$ROOT/venv/bin/pip" install -r "$ROOT/requirements.txt"
+if [[ ! -f /etc/zenxcloud-routing.env ]]; then
+  SECRET=$(openssl rand -hex 48); PASS=$(openssl rand -base64 24)
+  cat > /etc/zenxcloud-routing.env <<EOF
+ZENXCLOUD_HOST=127.0.0.1
+ZENXCLOUD_PORT=7500
+ZENXCLOUD_DB=/var/lib/zenxcloud-routing/state.sqlite3
+ZENXCLOUD_ADMIN_USER=admin
+ZENXCLOUD_ADMIN_PASSWORD=$PASS
+ZENXCLOUD_SECRET=$SECRET
+ZENXCLOUD_PUBLIC_IP=$(curl -4fsS https://api.ipify.org || echo YOUR_GATEWAY_IPV4)
+ZENXCLOUD_PUBLIC_URL=https://YOUR_PANEL_DOMAIN
+EOF
+  chmod 600 /etc/zenxcloud-routing.env
+  echo "Admin password created in /etc/zenxcloud-routing.env"
+fi
+install -m 0644 systemd/zenxcloud-gateway.service /etc/systemd/system/zenxcloud-gateway.service
+systemctl daemon-reload
+systemctl enable --now zenxcloud-gateway
+printf '\nGateway API started on 127.0.0.1:7500. Put HTTPS reverse proxy in front.\n'
