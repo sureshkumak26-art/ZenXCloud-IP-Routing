@@ -73,3 +73,8 @@ python -m unittest discover -s tests -v
 Read [docs/SECURITY.md](docs/SECURITY.md). Use HTTPS, keep secrets root-only, restrict port pools, and never flush existing firewall rules during installation. Keep gateway port 7500 bound to loopback.
 
 License: MIT for this independent ZenXCloud starter package.
+
+
+## v0.2 preview: WireGuard overlay (Ubuntu 22.04)
+
+The repository includes manual WireGuard gateway/node provisioning scripts for an encrypted overlay between the gateway and Linux VPS nodes. Start with [docs/WIREGUARD-UBUNTU-22.04.md](docs/WIREGUARD-UBUNTU-22.04.md). This preview does not yet implement automatic peer lifecycle, customer TCP/UDP DNAT forwarding, firewall reconciliation, or production traffic accounting. The scripts do not modify existing firewall rules or enable IP forwarding.
