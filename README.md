@@ -78,3 +78,20 @@ License: MIT for this independent ZenXCloud starter package.
 ## v0.2 preview: WireGuard overlay (Ubuntu 22.04)
 
 The repository includes manual WireGuard gateway/node provisioning scripts for an encrypted overlay between the gateway and Linux VPS nodes. Start with [docs/WIREGUARD-UBUNTU-22.04.md](docs/WIREGUARD-UBUNTU-22.04.md). This preview does not yet implement automatic peer lifecycle, customer TCP/UDP DNAT forwarding, firewall reconciliation, or production traffic accounting. The scripts do not modify existing firewall rules or enable IP forwarding.
+
+
+## One-click Ubuntu 22.04 installers
+
+Gateway (run on the gateway VPS):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Routing/main/scripts/one-click-gateway.sh | sudo bash
+```
+
+Node (replace both values with the one-time node token and your HTTPS panel URL):
+
+```bash
+sudo env ZENXCLOUD_TOKEN='ONE_TIME_NODE_TOKEN' ZENXCLOUD_CONTROL_URL='https://YOUR_PANEL_DOMAIN' bash -c 'curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Routing/main/scripts/one-click-node.sh | bash'
+```
+
+See [docs/ONE-CLICK-INSTALL.md](docs/ONE-CLICK-INSTALL.md). These bootstrap scripts install the current main branch. Review scripts before production use. The node installer currently installs the heartbeat service; WireGuard provisioning is a separate step. Neither installer enables customer traffic forwarding.
