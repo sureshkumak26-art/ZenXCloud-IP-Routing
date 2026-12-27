@@ -55,9 +55,9 @@ The response contains a one-time `node_token`. Keep it private. On the node VPS,
 - Gateway/node systemd services and installation scripts.
 - Dark ZenXCloud admin dashboard.
 
-## Important limitations
+## Current release status
 
-The live data plane is not implemented in v0.1.0. WireGuard peer provisioning, nftables/iptables forwarding, SSH mapping, automatic listener forwarding, traffic graphs, diagnostics and the full reseller/customer UI remain roadmap items. This is not a production routing panel yet.
+The repository contains a customer portal at `/customer`, customer accounts with tenant-scoped node/rule access, a plan catalogue, and manual subscription/invoice records. These are billing foundations only: no payment provider or automatic payment verification is connected. Network forwarding remains a controlled preview and must be tested on real VPS infrastructure before production use.
 
 ## Tests
 
@@ -104,3 +104,8 @@ The dashboard now includes node creation/revocation, TCP/UDP forwarding rule cre
 The firewall reconciler is **disabled by default**. Configure `ZENXCLOUD_FIREWALL_ENABLED=true`, `ZENXCLOUD_PUBLIC_IP`, and `ZENXCLOUD_WAN_INTERFACE` in `/etc/zenxcloud-routing.env`, review the forwarding documentation, then enable `zenxcloud-firewall.timer`. The node must already have a working WireGuard peer and the service target must listen on the mapped port.
 
 This is still a controlled preview: the node one-click bootstrap can optionally configure the node-side WireGuard tunnel when gateway endpoint, gateway public key, and unique node overlay address are provided. The gateway peer must be registered separately. Real multi-VPS forwarding, firewall coexistence, throughput, failure recovery, reseller isolation and security testing on your own VPS fleet are not yet verified. Do not sell or expose production traffic until those tests pass.
+
+
+## Customer portal
+
+See [docs/CUSTOMER-PORTAL.md](docs/CUSTOMER-PORTAL.md). Admins and resellers can create customer accounts and assign nodes. Customers sign in at `/customer` to view assigned nodes, manage allowed forwarding rules, and view subscription/invoice records. Payment collection is not connected.
