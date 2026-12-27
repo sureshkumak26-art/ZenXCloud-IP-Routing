@@ -189,6 +189,18 @@ def create_rule(data:RuleIn,authorization:str|None=Header(default=None)):
         if u['role']=='reseller' and n['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
         allowed=parse_ranges(n['assigned_ports']); requested=parse_ranges(data.ports)
         if not all(any(a>=x and b<=y for x,y in allowed) for a,b in requested): raise HTTPException(403,'Rule exceeds node port allocation')
+        existing=c.execute('SELECT ports FROM rules WHERE node_id=? AND enabled=1',(n['id'],)).fetchall()
+        if any(overlap(requested,parse_ranges(x['ports'])) for x in existing): raise HTTPException(409,'Forwarding rule overlaps an existing rule on this node')
+        if u['role']=='customer':
+            cust=c.execute("SELECT id FROM customers WHERE user_id=? AND status='active'",(u['id'],)).fetchone()
+            if not cust: raise HTTPException(403,'Customer account is not active')
+            sub=c.execute("SELECT p.port_limit FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.customer_id=? AND s.status='active' AND (s.ends_at IS NULL OR s.ends_at>?) ORDER BY s.created DESC LIMIT 1",(cust['id'],time.time())).fetchone()
+            if not sub: raise HTTPException(403,'No active subscription')
+            used=0
+            for rr in c.execute("SELECT r.ports FROM rules r JOIN nodes n ON n.id=r.node_id WHERE n.customer_id=? AND r.enabled=1",(u['id'],)).fetchall():
+                used += sum(b-a+1 for a,b in parse_ranges(rr['ports']))
+            requested_count=sum(b-a+1 for a,b in requested)
+            if used+requested_count>sub['port_limit']: raise HTTPException(403,'Your plan port limit would be exceeded')
         if data.local_port is not None and not 1<=data.local_port<=65535: raise HTTPException(400,'Invalid local port')
         rid=secrets.token_hex(8); c.execute('INSERT INTO rules VALUES(?,?,?,?,?,?,?,?,?)',(rid,n['id'],data.name,fmt_ranges(requested),data.proto,data.local_ip,data.local_port,1,time.time())); audit(c,u['username'],'rule.create',{'rule_id':rid,'node_id':n['id']}); return {'ok':True,'rule_id':rid}
 @app.post('/api/rules/toggle')
