@@ -68,16 +68,18 @@ def list_customers(authorization:str|None=Header(default=None)):
 def create_customer(data:CustomerIn,authorization:str|None=Header(default=None)):
     u=auth(authorization,("admin","reseller"))
     with db() as c:
-        plan=c.execute("SELECT id FROM plans WHERE id=? AND enabled=1",(data.plan_id,)).fetchone()
+        plan=c.execute("SELECT id,price_minor,currency FROM plans WHERE id=? AND enabled=1",(data.plan_id,)).fetchone()
         if not plan: raise HTTPException(404,"Plan not found")
         if c.execute("SELECT 1 FROM users WHERE username=?",(data.username,)).fetchone(): raise HTTPException(409,"Username already exists")
         uid=secrets.token_hex(12); cid=secrets.token_hex(12); salt,pwhash=pw_hash(data.password)
         c.execute("INSERT INTO users VALUES(?,?,?,?,?,?)",(uid,data.username,"customer",salt,pwhash,time.time()))
         c.execute("INSERT INTO customers VALUES(?,?,?,?,?,?)",(cid,uid,u["id"] if u["role"]=="reseller" else None,data.full_name,"active",time.time()))
         sid=secrets.token_hex(12); now=time.time()
-        c.execute("INSERT INTO subscriptions VALUES(?,?,?,?,?,?,?)",(sid,cid,data.plan_id,"active",now,now+30*86400,now))
+        sub_status="active" if plan["price_minor"]==0 else "pending"
+        c.execute("INSERT INTO subscriptions VALUES(?,?,?,?,?,?,?)",(sid,cid,data.plan_id,sub_status,now,now+30*86400,now))
         invoice=secrets.token_hex(12)
-        c.execute("INSERT INTO invoices(id,customer_id,subscription_id,amount_minor,currency,status,created) SELECT ?,?,?,price_minor,currency,'pending',? FROM plans WHERE id=?",(invoice,cid,sid,now,data.plan_id))
+        inv_status="paid" if plan["price_minor"]==0 else "pending"
+        c.execute("INSERT INTO invoices VALUES(?,?,?,?,?,?,?,?)",(invoice,cid,sid,plan["price_minor"],plan["currency"],inv_status,now,now if inv_status=="paid" else None))
         audit(c,u["username"],"customer.create",{"customer_id":cid,"username":data.username})
         return {"ok":True,"customer":{"id":cid,"username":data.username,"full_name":data.full_name},"initial_invoice_id":invoice,"note":"Invoice is pending; no payment has been collected."}
 
@@ -89,8 +91,8 @@ def assign_customer_node(data:AssignCustomerNode,authorization:str|None=Header(d
         n=c.execute("SELECT * FROM nodes WHERE id=? AND enabled=1",(data.node_id,)).fetchone()
         if not cust or not n: raise HTTPException(404,"Customer or node not found")
         if u["role"]=="reseller" and (cust["reseller_id"]!=u["id"] or n["reseller_id"]!=u["id"]): raise HTTPException(403,"Customer and node must belong to your reseller account")
-        if n["customer_id"] and n["customer_id"]!=data.customer_id: raise HTTPException(409,"Node is already assigned to another customer")
-        c.execute("UPDATE nodes SET customer_id=? WHERE id=?",(data.customer_id,data.node_id))
+        if n["customer_id"] and n["customer_id"]!=cust["user_id"]: raise HTTPException(409,"Node is already assigned to another customer")
+        c.execute("UPDATE nodes SET customer_id=? WHERE id=?",(cust["user_id"],data.node_id))
         audit(c,u["username"],"customer.assign_node",{"customer_id":data.customer_id,"node_id":data.node_id})
         return {"ok":True}
 
@@ -125,7 +127,7 @@ def customer_overview(authorization:str|None=Header(default=None)):
         inv=c.execute("SELECT id,amount_minor,currency,status,created FROM invoices WHERE customer_id=? ORDER BY created DESC LIMIT 10",(cust["id"],)).fetchall()
         return {"customer":{"id":cust["id"],"full_name":cust["full_name"],"username":u["username"]},"nodes":[node_view(n) for n in nodes],"rules":[dict(x) for x in rules],"subscription":dict(sub) if sub else None,"invoices":[dict(x) for x in inv]}
 
-app.get("/customer")(lambda: __import__("fastapi").responses.FileResponse("web/customer.html"))
+app.get("/customer")(lambda: FileResponse(os.path.join(os.path.dirname(__file__),"..","web","customer.html")))
 
 
 app.get("/manage-customers")(lambda: FileResponse(os.path.join(os.path.dirname(__file__),"..","web","manage-customers.html")))
