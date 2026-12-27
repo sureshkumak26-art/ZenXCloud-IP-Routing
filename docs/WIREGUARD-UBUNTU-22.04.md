@@ -19,6 +19,8 @@ Copy the displayed gateway public key. Allow UDP 51820 in the VPS provider secur
 On each Ubuntu 22.04 node, run from the repository root. Use the gateway public IP/DNS, gateway public key, and a unique node address:
 ```bash
 sudo env \
+  ZENXCLOUD_TOKEN='ONE_TIME_NODE_TOKEN' \
+  ZENXCLOUD_CONTROL_URL='https://YOUR_PANEL_DOMAIN' \
   ZENXCLOUD_GATEWAY_ENDPOINT='GATEWAY_PUBLIC_IP' \
   ZENXCLOUD_GATEWAY_PUBLIC_KEY='GATEWAY_PUBLIC_KEY' \
   ZENXCLOUD_NODE_ADDRESS='10.77.0.2/32' \
