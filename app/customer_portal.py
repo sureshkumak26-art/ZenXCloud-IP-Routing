@@ -126,3 +126,6 @@ def customer_overview(authorization:str|None=Header(default=None)):
         return {"customer":{"id":cust["id"],"full_name":cust["full_name"],"username":u["username"]},"nodes":[node_view(n) for n in nodes],"rules":[dict(x) for x in rules],"subscription":dict(sub) if sub else None,"invoices":[dict(x) for x in inv]}
 
 app.get("/customer")(lambda: __import__("fastapi").responses.FileResponse("web/customer.html"))
+
+
+app.get("/manage-customers")(lambda: FileResponse(os.path.join(os.path.dirname(__file__),"..","web","manage-customers.html")))
