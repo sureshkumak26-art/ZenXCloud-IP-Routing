@@ -15,7 +15,7 @@ except Exception: raise SystemExit('ZENXCLOUD_NODE_ADDRESS must be a host /32 in
 PY
 command -v apt-get >/dev/null || { echo 'Ubuntu/Debian apt is required'; exit 1; }
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y wireguard wireguard-tools
+DEBIAN_FRONTEND=noninteractive apt-get install -y wireguard wireguard-tools curl ca-certificates
 install -d -m 700 /etc/wireguard
 [[ ! -e "/etc/wireguard/${WG_IF}.conf" ]] || { echo "Refusing to overwrite /etc/wireguard/${WG_IF}.conf"; exit 1; }
 umask 077
