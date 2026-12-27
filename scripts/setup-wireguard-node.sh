@@ -35,7 +35,13 @@ CFG
 chmod 600 "/etc/wireguard/${WG_IF}.conf" "/etc/wireguard/${WG_IF}.key"
 systemctl enable "wg-quick@${WG_IF}"
 systemctl start "wg-quick@${WG_IF}"
+: "${ZENXCLOUD_TOKEN:?Set ZENXCLOUD_TOKEN from the panel-issued node token}"
+: "${ZENXCLOUD_CONTROL_URL:?Set ZENXCLOUD_CONTROL_URL to your HTTPS panel URL}"
+[[ "${ZENXCLOUD_CONTROL_URL}" == https://* ]] || { echo 'HTTPS control URL required'; exit 2; }
+NODE_PUB=$(cat "/etc/wireguard/${WG_IF}.pub")
+curl -fsS --connect-timeout 10 --max-time 25 -X POST "${ZENXCLOUD_CONTROL_URL%/}/api/node/wireguard/register" \
+  -H "Authorization: Bearer ${ZENXCLOUD_TOKEN}" -H 'Content-Type: application/json' \
+  --data "{\"public_key\":\"$NODE_PUB\"}"
 echo
-printf 'Node WireGuard public key (add this on gateway): '; cat "/etc/wireguard/${WG_IF}.pub"
-echo "Node tunnel address: ${NODE_ADDR}"
-echo 'After adding this public key on the gateway, verify with: sudo wg show'
+echo "Node WireGuard tunnel address: ${NODE_ADDR}"
+echo 'Gateway peer registered automatically. Verify with: sudo wg show'
