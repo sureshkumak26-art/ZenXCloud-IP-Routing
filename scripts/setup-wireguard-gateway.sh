@@ -18,7 +18,7 @@ cat > "/etc/wireguard/${WG_IF}.conf" <<CFG
 Address = ${WG_ADDR}
 ListenPort = ${WG_PORT}
 PrivateKey = ${PRIV}
-SaveConfig = false
+SaveConfig = true
 CFG
 chmod 600 "/etc/wireguard/${WG_IF}.conf" "/etc/wireguard/${WG_IF}.key"
 systemctl enable "wg-quick@${WG_IF}"
