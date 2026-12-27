@@ -24,6 +24,28 @@ sudo env ZENXCLOUD_TOKEN='ONE_TIME_NODE_TOKEN' ZENXCLOUD_CONTROL_URL='https://ro
 
 The node agent only sends outbound HTTPS heartbeats in v0.1.0; it does not establish a tunnel or configure packet forwarding.
 
+
+## Create your first node
+
+After the HTTPS reverse proxy is configured, sign in to obtain an admin API token:
+
+```bash
+curl -fsS https://routing.example.com/api/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"YOUR_ADMIN_PASSWORD"}'
+```
+
+Use the returned token to register a node and allocate a non-overlapping port range:
+
+```bash
+curl -fsS https://routing.example.com/api/nodes \
+  -H "Authorization: Bearer YOUR_ADMIN_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Node 01","assigned_ports":"40000-40099"}'
+```
+
+The response contains a one-time `node_token`. Keep it private. On the node VPS, clone this repository and run `scripts/install-node.sh` with that token and your HTTPS panel URL.
+
 ## Included
 
 - FastAPI control plane, SQLite persistence, admin authentication and audit log.
