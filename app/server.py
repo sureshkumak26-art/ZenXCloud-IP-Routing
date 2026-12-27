@@ -64,7 +64,7 @@ def fmt_ranges(rs): return ','.join(str(a) if a==b else f'{a}-{b}' for a,b in rs
 def overlap(a,b): return any(max(x[0],y[0])<=min(x[1],y[1]) for x in a for y in b)
 def token_hash(t): return hashlib.sha256(t.encode()).hexdigest()
 def audit(c,actor,action,detail): c.execute('INSERT INTO audit(actor,action,detail,at) VALUES(?,?,?,?)',(actor,action,json.dumps(detail),time.time()))
-def auth(authorization:str|None, roles=('admin','reseller')):
+def auth(authorization:str|None, roles=('admin','reseller','customer')):
     if not authorization or not authorization.startswith('Bearer '): raise HTTPException(401,'Authentication required')
     digest=token_hash(authorization[7:])
     with db() as c:
@@ -195,7 +195,7 @@ def create_rule(data:RuleIn,authorization:str|None=Header(default=None)):
 def toggle_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
     u=auth(authorization)
     with db() as c:
-        r=c.execute('SELECT r.*,n.reseller_id FROM rules r JOIN nodes n ON n.id=r.node_id WHERE r.id=?',(data.id,)).fetchone()
+        r=c.execute('SELECT r.*,n.reseller_id,n.customer_id FROM rules r JOIN nodes n ON n.id=r.node_id WHERE r.id=?',(data.id,)).fetchone()
         if not r: raise HTTPException(404,'Rule not found')
         if u['role']=='reseller' and r['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
         if u['role']=='customer' and r['customer_id']!=u['id']: raise HTTPException(403,'Forbidden')
@@ -204,7 +204,7 @@ def toggle_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
 def delete_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
     u=auth(authorization)
     with db() as c:
-        r=c.execute('SELECT r.*,n.reseller_id FROM rules r JOIN nodes n ON n.id=r.node_id WHERE r.id=?',(data.id,)).fetchone()
+        r=c.execute('SELECT r.*,n.reseller_id,n.customer_id FROM rules r JOIN nodes n ON n.id=r.node_id WHERE r.id=?',(data.id,)).fetchone()
         if not r: raise HTTPException(404,'Rule not found')
         if u['role']=='reseller' and r['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
         c.execute('DELETE FROM rules WHERE id=?',(data.id,)); audit(c,u['username'],'rule.delete',{'id':data.id}); return {'ok':True}
