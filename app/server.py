@@ -113,6 +113,7 @@ def overview(authorization:str|None=Header(default=None)):
     with db() as c:
         nodes=c.execute('SELECT * FROM nodes WHERE enabled=1').fetchall(); rules=c.execute('SELECT * FROM rules').fetchall()
         if u['role']=='reseller': nodes=[n for n in nodes if n['reseller_id']==u['id']]; rules=[r for r in rules if any(n['id']==r['node_id'] for n in nodes)]
+        elif u['role']=='customer': nodes=[n for n in nodes if n['customer_id']==u['id']]; rules=[r for r in rules if any(n['id']==r['node_id'] for n in nodes)]
         return {'gateway_ip':PUBLIC_IP,'mode':'reseller' if u['role']=='reseller' else 'shared','nodes':[node_view(n) for n in nodes],'rules':[dict(r) for r in rules],'counts':{'nodes':len(nodes),'rules':len(rules)}}
 @app.get('/api/nodes')
 def list_nodes(authorization:str|None=Header(default=None)):
@@ -120,6 +121,7 @@ def list_nodes(authorization:str|None=Header(default=None)):
     with db() as c:
         q='SELECT * FROM nodes'; args=()
         if u['role']=='reseller': q+=' WHERE reseller_id=?'; args=(u['id'],)
+        elif u['role']=='customer': q+=' WHERE customer_id=?'; args=(u['id'],)
         return {'nodes':[node_view(n) for n in c.execute(q,args).fetchall()]}
 @app.post('/api/nodes')
 def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
@@ -161,6 +163,7 @@ def assign(data:AssignIn,authorization:str|None=Header(default=None)):
         n=c.execute('SELECT * FROM nodes WHERE id=?',(data.node_id,)).fetchone()
         if not n: raise HTTPException(404,'Node not found')
         if u['role']=='reseller' and n['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
+        if u['role']=='customer' and n['customer_id']!=u['id']: raise HTTPException(403,'Forbidden')
         rs=parse_ranges(data.assigned_ports)
         if n['reseller_id']:
             p=c.execute('SELECT port_ranges FROM resellers WHERE id=?',(n['reseller_id'],)).fetchone()
@@ -195,6 +198,7 @@ def toggle_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
         r=c.execute('SELECT r.*,n.reseller_id FROM rules r JOIN nodes n ON n.id=r.node_id WHERE r.id=?',(data.id,)).fetchone()
         if not r: raise HTTPException(404,'Rule not found')
         if u['role']=='reseller' and r['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
+        if u['role']=='customer' and r['customer_id']!=u['id']: raise HTTPException(403,'Forbidden')
         en=1-int(r['enabled']) if data.enabled is None else int(data.enabled); c.execute('UPDATE rules SET enabled=? WHERE id=?',(en,data.id)); audit(c,u['username'],'rule.toggle',{'id':data.id,'enabled':en}); return {'ok':True,'enabled':bool(en)}
 @app.post('/api/rules/delete')
 def delete_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
@@ -227,3 +231,8 @@ def heartbeat(data:Heartbeat,authorization:str|None=Header(default=None)):
 def audit_log(authorization:str|None=Header(default=None)):
     auth(authorization,('admin',))
     with db() as c: return {'events':[dict(x) for x in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 200').fetchall()]}
+
+
+# Customer portal, plans and subscription foundation.
+from app.customer_portal import router as customer_router
+app.include_router(customer_router)
