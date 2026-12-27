@@ -2,7 +2,7 @@
 
 Independent clean-room IP-routing control-plane starter for one gateway and multiple Linux VPS nodes.
 
-**Release:** v0.1.0 — management/API foundation only. Real packet forwarding is not enabled in this release. Do not use for production traffic or sell forwarding services yet.
+**Release:** v0.3 preview — admin/reseller/customer management, authenticated WireGuard peer lifecycle, and opt-in nftables reconciliation are implemented. Packet forwarding remains disabled by default and has not been verified across real VPS providers. Do not expose production customer traffic or sell forwarding until end-to-end testing is complete.
 
 ## Quick start
 
