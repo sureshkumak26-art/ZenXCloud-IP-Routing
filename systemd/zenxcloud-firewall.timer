@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodically reconcile ZenXCloud forwarding rules
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=zenxcloud-firewall.service
+[Install]
+WantedBy=timers.target
