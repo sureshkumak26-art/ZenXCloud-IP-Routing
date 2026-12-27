@@ -1,1 +1,16 @@
-[Unit]\nDescription=ZenXCloud Node Heartbeat Agent\nAfter=network-online.target\nWants=network-online.target\n[Service]\nType=simple\nEnvironmentFile=/etc/zenxcloud-routing/node.env\nExecStart=/usr/bin/python3 /opt/zenxcloud-node/node_agent.py\nRestart=always\nRestartSec=5\nNoNewPrivileges=true\nProtectSystem=strict\nProtectHome=true\nPrivateTmp=true\n[Install]\nWantedBy=multi-user.target\n
+[Unit]
+Description=ZenXCloud Node Heartbeat Agent
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+EnvironmentFile=/etc/zenxcloud-routing/node.env
+ExecStart=/usr/bin/python3 /opt/zenxcloud-node/node_agent.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
