@@ -85,6 +85,14 @@ def ensure_free(c,rs,exclude_node=None,exclude_reseller=None):
         if row['id']!=exclude_node and overlap(rs,parse_ranges(row['assigned_ports'])): raise HTTPException(409,'Port allocation overlaps an existing node')
     for row in c.execute('SELECT id,port_ranges FROM resellers WHERE enabled=1').fetchall():
         if row['id']!=exclude_reseller and overlap(rs,parse_ranges(row['port_ranges'])): raise HTTPException(409,'Port allocation overlaps a reseller pool')
+def allocate_overlay(c):
+    # Pick a unique address from the reserved overlay range; never derive it from a short random ID.
+    for _ in range(1000):
+        candidate=f"10.77.{secrets.randbelow(254)+1}.{secrets.randbelow(253)+2}"
+        if not c.execute("SELECT 1 FROM nodes WHERE overlay_ip=? AND enabled=1",(candidate,)).fetchone():
+            return candidate
+    raise HTTPException(503,"No free overlay address available")
+
 def node_view(n):
     d=dict(n); d.pop('token_hash',None); d.pop('token_once',None); return d
 
@@ -142,7 +150,7 @@ def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
         else:
             for n in c.execute('SELECT assigned_ports FROM nodes WHERE reseller_id=? AND enabled=1',(rid,)).fetchall():
                 if overlap(rs,parse_ranges(n['assigned_ports'])): raise HTTPException(409,'Port allocation overlaps another VPS')
-        nid=secrets.token_hex(8); raw=secrets.token_urlsafe(32); overlay=f'10.77.{(int(nid[:4],16)%250)+1}.{(int(nid[4:8],16)%250)+1}'
+        nid=secrets.token_hex(8); raw=secrets.token_urlsafe(32); overlay=allocate_overlay(c)
         c.execute('INSERT INTO nodes(id,name,token_hash,overlay_ip,assigned_ports,reseller_id,auto_forward,created) VALUES(?,?,?,?,?,?,?,?)',(nid,data.name,token_hash(raw),overlay,spec,rid,int(data.auto_forward),time.time()))
         audit(c,u['username'],'node.create',{'node_id':nid,'ports':spec})
         return {'node':{'id':nid,'name':data.name,'overlay_ip':overlay,'assigned_ports':spec,'reseller_id':rid},'node_token':raw,'gateway_ip':PUBLIC_IP,'install_command':f'ZENXCLOUD_TOKEN={raw} ZENXCLOUD_CONTROL_URL={os.getenv("ZENXCLOUD_PUBLIC_URL", "https://YOUR_PANEL_DOMAIN")} bash install-node.sh'}
@@ -178,7 +186,7 @@ def create_rule(data:RuleIn,authorization:str|None=Header(default=None)):
         if u['role']=='reseller' and n['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
         allowed=parse_ranges(n['assigned_ports']); requested=parse_ranges(data.ports)
         if not all(any(a>=x and b<=y for x,y in allowed) for a,b in requested): raise HTTPException(403,'Rule exceeds node port allocation')
-        if data.local_port and not 1<=data.local_port<=65535: raise HTTPException(400,'Invalid local port')
+        if data.local_port is not None and not 1<=data.local_port<=65535: raise HTTPException(400,'Invalid local port')
         rid=secrets.token_hex(8); c.execute('INSERT INTO rules VALUES(?,?,?,?,?,?,?,?,?)',(rid,n['id'],data.name,fmt_ranges(requested),data.proto,data.local_ip,data.local_port,1,time.time())); audit(c,u['username'],'rule.create',{'rule_id':rid,'node_id':n['id']}); return {'ok':True,'rule_id':rid}
 @app.post('/api/rules/toggle')
 def toggle_rule(data:ToggleIn,authorization:str|None=Header(default=None)):
