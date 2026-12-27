@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ZenXCloud Routing control plane. Data-plane changes are explicit and auditable."""
-import os, sqlite3, secrets, hashlib, hmac, ipaddress, time, json, re
+import os, sqlite3, secrets, hashlib, hmac, ipaddress, time, json, re, base64, subprocess
 from contextlib import contextmanager
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import FileResponse
@@ -43,6 +43,7 @@ class RuleIn(BaseModel): node_id:str; name:str='Forward'; ports:str; proto:str='
 class AssignIn(BaseModel): node_id:str; assigned_ports:str
 class ToggleIn(BaseModel): id:str; enabled:bool|None=None
 class Heartbeat(BaseModel): hostname:str=''; rx_bytes:int=0; tx_bytes:int=0; listening_ports:list[dict]=[]
+class WireGuardRegister(BaseModel): public_key:str
 
 def parse_ranges(spec):
     if not isinstance(spec,str) or not spec.strip(): raise ValueError('Port range required')
@@ -85,6 +86,9 @@ def ensure_free(c,rs,exclude_node=None,exclude_reseller=None):
         if row['id']!=exclude_node and overlap(rs,parse_ranges(row['assigned_ports'])): raise HTTPException(409,'Port allocation overlaps an existing node')
     for row in c.execute('SELECT id,port_ranges FROM resellers WHERE enabled=1').fetchall():
         if row['id']!=exclude_reseller and overlap(rs,parse_ranges(row['port_ranges'])): raise HTTPException(409,'Port allocation overlaps a reseller pool')
+        node_cols={r[1] for r in c.execute("PRAGMA table_info(nodes)").fetchall()}
+        if "wg_public_key" not in node_cols: c.execute("ALTER TABLE nodes ADD COLUMN wg_public_key TEXT")
+
 def allocate_overlay(c):
     # Pick a unique address from the reserved overlay range; never derive it from a short random ID.
     for _ in range(1000):
@@ -230,6 +234,34 @@ def create_reseller(data:ResellerIn,authorization:str|None=Header(default=None))
 def list_resellers(authorization:str|None=Header(default=None)):
     auth(authorization,('admin',))
     with db() as c: return {'resellers':[dict(x) for x in c.execute('SELECT id,name,port_ranges,created,enabled FROM resellers').fetchall()]}
+
+@app.post('/api/node/wireguard/register')
+def register_wireguard(data:WireGuardRegister,authorization:str|None=Header(default=None)):
+    if not authorization or not authorization.startswith('Bearer '): raise HTTPException(401,'Node token required')
+    n=node_auth(authorization[7:])
+    key=data.public_key.strip()
+    try:
+        raw=base64.b64decode(key,validate=True)
+        if len(raw)!=32: raise ValueError()
+    except Exception: raise HTTPException(400,'Invalid WireGuard public key')
+    iface=os.getenv('ZENXCLOUD_WG_INTERFACE','wg0')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',iface): raise HTTPException(500,'Invalid gateway WireGuard interface configuration')
+    with db() as c:
+        used=c.execute('SELECT id FROM nodes WHERE wg_public_key=? AND id<>? AND enabled=1',(key,n['id'])).fetchone()
+        if used: raise HTTPException(409,'WireGuard public key is already registered to another node')
+    check=subprocess.run(['wg','show',iface],capture_output=True,text=True)
+    if check.returncode!=0: raise HTTPException(503,'Gateway WireGuard interface is not running; configure the gateway tunnel first')
+    add=subprocess.run(['wg','set',iface,'peer',key,'allowed-ips',n['overlay_ip']+'/32'],capture_output=True,text=True)
+    if add.returncode!=0: raise HTTPException(503,'Could not add WireGuard peer: '+(add.stderr.strip()[:300] or 'wg set failed'))
+    save=subprocess.run(['wg-quick','save',iface],capture_output=True,text=True)
+    if save.returncode!=0:
+        subprocess.run(['wg','set',iface,'peer',key,'remove'],capture_output=True,text=True)
+        raise HTTPException(503,'Peer added temporarily but could not be persisted; check gateway service permissions')
+    with db() as c:
+        c.execute('UPDATE nodes SET wg_public_key=? WHERE id=?',(key,n['id']))
+        audit(c,n['name'],'node.wireguard.register',{'node_id':n['id'],'overlay_ip':n['overlay_ip']})
+    return {'ok':True,'overlay_ip':n['overlay_ip'],'interface':iface,'persistent':True}
+
 @app.post('/api/node/heartbeat')
 def heartbeat(data:Heartbeat,authorization:str|None=Header(default=None)):
     if not authorization or not authorization.startswith('Bearer '): raise HTTPException(401,'Node token required')
