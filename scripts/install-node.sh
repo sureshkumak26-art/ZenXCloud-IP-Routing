@@ -5,7 +5,7 @@ set -Eeuo pipefail
 : "${ZENXCLOUD_CONTROL_URL:?Set ZENXCLOUD_CONTROL_URL to your HTTPS panel URL}"
 [[ "$ZENXCLOUD_CONTROL_URL" == https://* ]] || { echo 'HTTPS control URL required'; exit 1; }
 apt-get update
-apt-get install -y python3 python3-venv ca-certificates wireguard-tools iproute2 iptables
+apt-get install -y python3 python3-venv ca-certificates curl wireguard-tools iproute2 iptables
 install -d -m 0750 /opt/zenxcloud-node /etc/zenxcloud-routing
 cp agent/node_agent.py /opt/zenxcloud-node/node_agent.py
 cat > /etc/zenxcloud-routing/node.env <<EOF
