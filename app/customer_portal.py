@@ -1,6 +1,7 @@
 """Customer accounts, tenant isolation, plan catalogue and manual subscription foundation."""
-import secrets, time
+import secrets, time, os
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from app.server import app, db, auth, pw_hash, audit, parse_ranges, node_view
 
