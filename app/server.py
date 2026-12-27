@@ -32,6 +32,8 @@ def init():
         CREATE TABLE IF NOT EXISTS traffic(id INTEGER PRIMARY KEY AUTOINCREMENT,node_id TEXT NOT NULL,rx_bytes INTEGER NOT NULL,tx_bytes INTEGER NOT NULL,at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,at REAL NOT NULL);
         ''')
+        node_cols={r[1] for r in c.execute("PRAGMA table_info(nodes)").fetchall()}
+        if "wg_public_key" not in node_cols: c.execute("ALTER TABLE nodes ADD COLUMN wg_public_key TEXT")
         if ADMIN_PASS and not c.execute('SELECT 1 FROM users WHERE username=?',(ADMIN,)).fetchone():
             s,h=pw_hash(ADMIN_PASS); c.execute('INSERT INTO users VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),ADMIN,'admin',s,h,time.time()))
 init()
@@ -86,8 +88,6 @@ def ensure_free(c,rs,exclude_node=None,exclude_reseller=None):
         if row['id']!=exclude_node and overlap(rs,parse_ranges(row['assigned_ports'])): raise HTTPException(409,'Port allocation overlaps an existing node')
     for row in c.execute('SELECT id,port_ranges FROM resellers WHERE enabled=1').fetchall():
         if row['id']!=exclude_reseller and overlap(rs,parse_ranges(row['port_ranges'])): raise HTTPException(409,'Port allocation overlaps a reseller pool')
-        node_cols={r[1] for r in c.execute("PRAGMA table_info(nodes)").fetchall()}
-        if "wg_public_key" not in node_cols: c.execute("ALTER TABLE nodes ADD COLUMN wg_public_key TEXT")
 
 def allocate_overlay(c):
     # Pick a unique address from the reserved overlay range; never derive it from a short random ID.
