@@ -3,7 +3,7 @@ set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo 'Run as root'; exit 1; }
 ROOT=/opt/zenxcloud-routing
 apt-get update
-apt-get install -y python3 python3-venv curl ca-certificates wireguard-tools iproute2 iptables openssl
+apt-get install -y python3 python3-venv curl ca-certificates wireguard-tools iproute2 iptables nftables openssl
 install -d -m 0750 "$ROOT" /var/lib/zenxcloud-routing
 cp -a . "$ROOT/"
 python3 -m venv "$ROOT/venv"
@@ -25,6 +25,13 @@ EOF
   echo "Admin password created in /etc/zenxcloud-routing.env"
 fi
 install -m 0644 systemd/zenxcloud-gateway.service /etc/systemd/system/zenxcloud-gateway.service
+install -m 0644 systemd/zenxcloud-firewall.service /etc/systemd/system/zenxcloud-firewall.service
+install -m 0644 systemd/zenxcloud-firewall.timer /etc/systemd/system/zenxcloud-firewall.timer
 systemctl daemon-reload
 systemctl enable --now zenxcloud-gateway
+if grep -qi '^ZENXCLOUD_FIREWALL_ENABLED=true
+printf '\nGateway API started on 127.0.0.1:7500. Put HTTPS reverse proxy in front.\n'
+ /etc/zenxcloud-routing.env; then
+  systemctl enable --now zenxcloud-firewall.timer
+fi
 printf '\nGateway API started on 127.0.0.1:7500. Put HTTPS reverse proxy in front.\n'
