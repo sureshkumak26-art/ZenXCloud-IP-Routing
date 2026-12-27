@@ -95,3 +95,12 @@ sudo env ZENXCLOUD_TOKEN='ONE_TIME_NODE_TOKEN' ZENXCLOUD_CONTROL_URL='https://YO
 ```
 
 See [docs/ONE-CLICK-INSTALL.md](docs/ONE-CLICK-INSTALL.md). These bootstrap scripts install the current main branch. Review scripts before production use. The node installer currently installs the heartbeat service; WireGuard provisioning is a separate step. Neither installer enables customer traffic forwarding.
+
+
+## Forwarding and reseller dashboard preview
+
+The dashboard now includes node creation/revocation, TCP/UDP forwarding rule creation/toggle/delete, reseller port-pool creation, reseller API-key sign-in, and audit viewing. The gateway repository also includes an opt-in nftables reconciler that maintains only the dedicated `inet zenxcloud` table. See [docs/AUTOMATIC-FORWARDING.md](docs/AUTOMATIC-FORWARDING.md).
+
+The firewall reconciler is **disabled by default**. Configure `ZENXCLOUD_FIREWALL_ENABLED=true`, `ZENXCLOUD_PUBLIC_IP`, and `ZENXCLOUD_WAN_INTERFACE` in `/etc/zenxcloud-routing.env`, review the forwarding documentation, then enable `zenxcloud-firewall.timer`. The node must already have a working WireGuard peer and the service target must listen on the mapped port.
+
+This is still a controlled preview: the node one-click bootstrap can optionally configure the node-side WireGuard tunnel when gateway endpoint, gateway public key, and unique node overlay address are provided. The gateway peer must be registered separately. Real multi-VPS forwarding, firewall coexistence, throughput, failure recovery, reseller isolation and security testing on your own VPS fleet are not yet verified. Do not sell or expose production traffic until those tests pass.
