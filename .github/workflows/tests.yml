@@ -13,5 +13,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m py_compile app/server.py agent/node_agent.py
+      - run: python -m py_compile app/server.py agent/node_agent.py scripts/reconcile-firewall.py
       - run: python -m unittest discover -s tests -v
