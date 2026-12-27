@@ -181,7 +181,22 @@ def delete_node(data:ToggleIn,authorization:str|None=Header(default=None)):
         n=c.execute('SELECT * FROM nodes WHERE id=?',(data.id,)).fetchone()
         if not n: raise HTTPException(404,'Node not found')
         if u['role']=='reseller' and n['reseller_id']!=u['id']: raise HTTPException(403,'Forbidden')
-        c.execute('UPDATE nodes SET enabled=0,token_hash=? WHERE id=?',(token_hash(secrets.token_urlsafe(32)),n['id'])); c.execute('DELETE FROM rules WHERE node_id=?',(n['id'],)); audit(c,u['username'],'node.revoke',{'node_id':n['id']}); return {'ok':True}
+        peer=n['wg_public_key']
+        c.execute('UPDATE nodes SET enabled=0,token_hash=? WHERE id=?',(token_hash(secrets.token_urlsafe(32)),n['id']))
+        c.execute('DELETE FROM rules WHERE node_id=?',(n['id'],))
+        audit(c,u['username'],'node.revoke',{'node_id':n['id']})
+    peer_removed=False; warning=None
+    if peer:
+        iface=os.getenv('ZENXCLOUD_WG_INTERFACE','wg0')
+        if subprocess.run(['wg','show',iface],capture_output=True).returncode==0:
+            rm=subprocess.run(['wg','set',iface,'peer',peer,'remove'],capture_output=True,text=True)
+            if rm.returncode==0:
+                saved=subprocess.run(['wg-quick','save',iface],capture_output=True,text=True)
+                peer_removed=saved.returncode==0
+                if not peer_removed: warning='Peer removed from the running interface but persistence failed; inspect gateway WireGuard configuration.'
+            else: warning='Node revoked in the control plane, but WireGuard peer removal failed.'
+        else: warning='Node revoked in the control plane; WireGuard interface is not running, so inspect persisted peer configuration.'
+    return {'ok':True,'wireguard_peer_removed':peer_removed if peer else None,'warning':warning}
 @app.post('/api/rules')
 def create_rule(data:RuleIn,authorization:str|None=Header(default=None)):
     u=auth(authorization)
