@@ -218,4 +218,4 @@ def heartbeat(data:Heartbeat,authorization:str|None=Header(default=None)):
 @app.get('/api/audit')
 def audit_log(authorization:str|None=Header(default=None)):
     auth(authorization,('admin',))
-    with db() as c: return {'events':[dict(x) for x in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 200').fetchall()}
+    with db() as c: return {'events':[dict(x) for x in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 200').fetchall()]}
