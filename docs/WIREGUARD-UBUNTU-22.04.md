@@ -1,6 +1,6 @@
 # WireGuard overlay on Ubuntu 22.04 (v0.2 preview)
 
-This adds a manually provisioned WireGuard overlay. It creates an encrypted gateway-to-node link, but does **not** automatically publish customer ports or configure packet forwarding. Do not advertise this as a finished IP-routing service yet.
+This provisions a WireGuard overlay. After the gateway interface is running, a node can register its public key with the control plane using its one-time node token; the gateway adds and persists the peer against that node's assigned overlay IP. This does **not** by itself configure customer port forwarding. Do not advertise this as a finished IP-routing service yet.
 
 ## Topology
 - Gateway: `10.77.0.1/16`
@@ -24,11 +24,7 @@ sudo env \
   ZENXCLOUD_NODE_ADDRESS='10.77.0.2/32' \
   bash scripts/setup-wireguard-node.sh
 ```
-The node script prints its public key. On the gateway, add it and the same node address:
-```bash
-sudo bash scripts/add-wireguard-peer.sh 'NODE_PUBLIC_KEY' '10.77.0.2/32'
-```
-Repeat with a different overlay address for every node. Do not reuse addresses or keys. Verify on both machines with `sudo wg show`; on the node, `ping -c 3 10.77.0.1` should work if ICMP is permitted by the existing firewall.
+The node script posts its public key over HTTPS using its node token. The control plane validates the key, associates it with that node's allocated overlay IP, adds the peer to the running gateway interface, and persists it using `wg-quick save`. No manual `wg set` step is needed. Repeat with a different overlay address and unique node token for every node. Verify on both machines with `sudo wg show`; on the node, `ping -c 3 10.77.0.1` should work if ICMP is permitted by the existing firewall.
 
 ## Safety and rollback
 - Scripts refuse to overwrite an existing `wg0.conf` and do not flush or rewrite firewall rules.
@@ -37,4 +33,4 @@ Repeat with a different overlay address for every node. Do not reuse addresses o
 - Stop the tunnel: `sudo systemctl disable --now wg-quick@wg0`.
 - To remove only this interface after confirming it is the correct one: stop the service, then back up and remove `/etc/wireguard/wg0.conf`, `wg0.key`, and `wg0.pub`.
 
-This is a preview provisioning workflow, not a production-ready multi-tenant forwarding data plane. Automated peer lifecycle, rule reconciliation, port forwarding, traffic accounting, and reseller UI remain unfinished.
+This is automated peer registration, but it is not a production-ready multi-tenant forwarding data plane. Test peer revocation/replacement, reboot persistence, routing, firewall coexistence, and real TCP/UDP traffic before exposing customer services.
