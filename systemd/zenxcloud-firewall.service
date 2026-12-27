@@ -1,0 +1,13 @@
+[Unit]
+Description=ZenXCloud nftables reconciliation
+After=network-online.target
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/zenxcloud-routing.env
+WorkingDirectory=/opt/zenxcloud-routing
+ExecStart=/opt/zenxcloud-routing/venv/bin/python /opt/zenxcloud-routing/scripts/reconcile-firewall.py
+User=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zenxcloud-routing
