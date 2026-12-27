@@ -108,4 +108,4 @@ This is still a controlled preview: the node one-click bootstrap can optionally 
 
 ## Customer portal
 
-See [docs/CUSTOMER-PORTAL.md](docs/CUSTOMER-PORTAL.md). Admins and resellers can create customer accounts and assign nodes. Customers sign in at `/customer` to view assigned nodes, manage allowed forwarding rules, and view subscription/invoice records. Payment collection is not connected.
+See [docs/CUSTOMER-PORTAL.md](docs/CUSTOMER-PORTAL.md). Admins and resellers can use `/manage-customers` to create customer accounts, assign nodes, and create plans. Customers sign in at `/customer` to view assigned nodes, manage allowed forwarding rules, and view subscription/invoice records. Payment collection is not connected.
