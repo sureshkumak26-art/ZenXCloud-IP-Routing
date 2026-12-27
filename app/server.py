@@ -125,7 +125,7 @@ def list_nodes(authorization:str|None=Header(default=None)):
         return {'nodes':[node_view(n) for n in c.execute(q,args).fetchall()]}
 @app.post('/api/nodes')
 def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
-    u=auth(authorization)
+    u=auth(authorization,('admin','reseller'))
     if u['role']=='reseller' and data.reseller_id: raise HTTPException(403,'Resellers cannot assign another reseller')
     rid=data.reseller_id if u['role']=='admin' else u['id']
     with db() as c:
@@ -158,7 +158,7 @@ def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
         return {'node':{'id':nid,'name':data.name,'overlay_ip':overlay,'assigned_ports':spec,'reseller_id':rid},'node_token':raw,'gateway_ip':PUBLIC_IP,'install_command':f'ZENXCLOUD_TOKEN={raw} ZENXCLOUD_CONTROL_URL={os.getenv("ZENXCLOUD_PUBLIC_URL", "https://YOUR_PANEL_DOMAIN")} bash install-node.sh'}
 @app.post('/api/nodes/assign')
 def assign(data:AssignIn,authorization:str|None=Header(default=None)):
-    u=auth(authorization)
+    u=auth(authorization,('admin','reseller'))
     with db() as c:
         n=c.execute('SELECT * FROM nodes WHERE id=?',(data.node_id,)).fetchone()
         if not n: raise HTTPException(404,'Node not found')
@@ -172,7 +172,7 @@ def assign(data:AssignIn,authorization:str|None=Header(default=None)):
         spec=fmt_ranges(rs); c.execute('UPDATE nodes SET assigned_ports=? WHERE id=?',(spec,n['id'])); audit(c,u['username'],'node.assign',{'node_id':n['id'],'ports':spec}); return {'ok':True,'assigned_ports':spec}
 @app.post('/api/nodes/delete')
 def delete_node(data:ToggleIn,authorization:str|None=Header(default=None)):
-    u=auth(authorization)
+    u=auth(authorization,('admin','reseller'))
     with db() as c:
         n=c.execute('SELECT * FROM nodes WHERE id=?',(data.id,)).fetchone()
         if not n: raise HTTPException(404,'Node not found')
