@@ -73,7 +73,7 @@ def create_customer(data:CustomerIn,authorization:str|None=Header(default=None))
         if not plan: raise HTTPException(404,"Plan not found")
         if c.execute("SELECT 1 FROM users WHERE username=?",(data.username,)).fetchone(): raise HTTPException(409,"Username already exists")
         uid=secrets.token_hex(12); cid=secrets.token_hex(12); salt,pwhash=pw_hash(data.password)
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?,?)",(uid,data.username,"customer",salt,pwhash,time.time()))
+        c.execute("INSERT INTO users(id,username,role,salt,pwhash,created) VALUES(?,?,?,?,?,?)",(uid,data.username,"customer",salt,pwhash,time.time()))
         c.execute("INSERT INTO customers VALUES(?,?,?,?,?,?)",(cid,uid,u["id"] if u["role"]=="reseller" else None,data.full_name,"active",time.time()))
         sid=secrets.token_hex(12); now=time.time()
         sub_status="active" if plan["price_minor"]==0 else "pending"
@@ -141,3 +141,4 @@ def reseller_page():
 @app.get("/transit")
 def transit_reseller_page():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "web", "transit.html"))
+[exit status 0]
