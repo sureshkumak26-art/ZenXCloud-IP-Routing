@@ -5,7 +5,7 @@ set -Eeuo pipefail
 command -v apt-get >/dev/null || { echo "Ubuntu/Debian with apt is required"; exit 1; }
 command -v curl >/dev/null || { apt-get update; apt-get install -y curl ca-certificates; }
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-ARCHIVE="https://api.github.com/repos/sureshkumak26-art/ZenXCloud-IP-Routing/tarball/main"
+ARCHIVE="https://api.github.com/repos/sureshkumak26-art/ZenXCloud-IP-Routing/tarball/feature/complete-admin-user-and-settings-panels"
 curl -fL --retry 3 "$ARCHIVE" -o "$TMP/repo.tar.gz"
 tar -xzf "$TMP/repo.tar.gz" -C "$TMP"
 SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1)

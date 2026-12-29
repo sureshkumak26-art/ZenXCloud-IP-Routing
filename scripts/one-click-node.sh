@@ -7,7 +7,7 @@ set -Eeuo pipefail
 command -v apt-get >/dev/null || { echo "Ubuntu/Debian with apt required"; exit 1; }
 command -v curl >/dev/null || { apt-get update; apt-get install -y curl ca-certificates; }
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-curl -fL --retry 3 "https://api.github.com/repos/sureshkumak26-art/ZenXCloud-IP-Routing/tarball/main" -o "$TMP/repo.tar.gz"
+curl -fL --retry 3 "https://codeload.github.com/sureshkumak26-art/ZenXCloud-IP-Routing/tar.gz/refs/heads/${ZENXCLOUD_REPO_REF:-main}" -o "$TMP/repo.tar.gz"
 tar -xzf "$TMP/repo.tar.gz" -C "$TMP"
 SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1)
 [[ -n "$SRC" && -f "$SRC/scripts/install-node.sh" ]] || { echo "Repository archive did not contain installer"; exit 1; }

@@ -24,6 +24,16 @@ class CustomerIn(BaseModel):
     password:str=Field(min_length=12,max_length=128)
     full_name:str=Field(min_length=1,max_length=100)
     plan_id:str="starter"
+class PublicRegistrationIn(BaseModel):
+    username:str=Field(min_length=3,max_length=48,pattern=r"^[a-zA-Z0-9_.-]+$")
+    password:str=Field(min_length=12,max_length=128)
+    full_name:str=Field(min_length=1,max_length=100)
+    plan_id:str="starter"
+
+class RegistrationStatusIn(BaseModel):
+    customer_id:str
+    status:str=Field(pattern=r"^(active|rejected|suspended)$")
+
 class PlanIn(BaseModel):
     id:str=Field(min_length=2,max_length=32,pattern=r"^[a-z0-9_-]+$")
     name:str=Field(min_length=2,max_length=64)
@@ -42,6 +52,48 @@ class SubscriptionIn(BaseModel):
 
 def customer_row(c,cid):
     return c.execute("SELECT * FROM customers WHERE id=? AND status='active'",(cid,)).fetchone()
+
+@router.post("/api/register")
+def public_register(data:PublicRegistrationIn):
+    if os.getenv("ZENXCLOUD_REGISTRATION_ENABLED", "true").lower() not in ("1","true","yes","on"):
+        raise HTTPException(403,"Public registration is currently closed")
+    with db() as c:
+        plan=c.execute("SELECT id,price_minor,currency FROM plans WHERE id=? AND enabled=1",(data.plan_id,)).fetchone()
+        if not plan: raise HTTPException(404,"Plan not found")
+        if c.execute("SELECT 1 FROM users WHERE username=?",(data.username,)).fetchone(): raise HTTPException(409,"Username already exists")
+        uid=secrets.token_hex(12); cid=secrets.token_hex(12); salt,pwhash=pw_hash(data.password); now=time.time()
+        approval=os.getenv("ZENXCLOUD_REGISTRATION_APPROVAL","true").lower() in ("1","true","yes","on")
+        status="pending" if approval else "active"
+        c.execute("INSERT INTO users(id,username,role,salt,pwhash,created,enabled) VALUES(?,?,?,?,?,?,1)",(uid,data.username,"customer",salt,pwhash,now))
+        c.execute("INSERT INTO customers VALUES(?,?,?,?,?,?)",(cid,uid,None,data.full_name,status,now))
+        sid=secrets.token_hex(12); sub_status="pending" if approval or plan["price_minor"]>0 else "active"
+        c.execute("INSERT INTO subscriptions VALUES(?,?,?,?,?,?,?)",(sid,cid,data.plan_id,sub_status,now,now+30*86400,now))
+        inv=secrets.token_hex(12); inv_status="pending" if plan["price_minor"]>0 else ("pending" if approval else "paid")
+        c.execute("INSERT INTO invoices VALUES(?,?,?,?,?,?,?,?)",(inv,cid,sid,plan["price_minor"],plan["currency"],inv_status,now,None if inv_status=="pending" else now))
+        audit(c,data.username,"customer.register",{"customer_id":cid,"approval_required":approval})
+        return {"ok":True,"status":status,"approval_required":approval,"message":"Registration submitted. Wait for administrator approval." if approval else "Account created. You can now sign in."}
+
+@router.get("/api/admin/registrations")
+def pending_registrations(authorization:str|None=Header(default=None)):
+    auth(authorization,("admin",))
+    with db() as c:
+        rows=c.execute("SELECT c.id AS customer_id,c.full_name,c.status,c.created,u.id AS user_id,u.username FROM customers c JOIN users u ON u.id=c.user_id WHERE c.status='pending' ORDER BY c.created").fetchall()
+        return {"registrations":[dict(x) for x in rows]}
+
+@router.post("/api/admin/registrations/status")
+def registration_status(data:RegistrationStatusIn,authorization:str|None=Header(default=None)):
+    u=auth(authorization,("admin",))
+    with db() as c:
+        row=c.execute("SELECT c.*,u.id AS uid FROM customers c JOIN users u ON u.id=c.user_id WHERE c.id=?",(data.customer_id,)).fetchone()
+        if not row: raise HTTPException(404,"Registration not found")
+        c.execute("UPDATE customers SET status=? WHERE id=?",(data.status,data.customer_id))
+        if data.status in ("rejected","suspended"):
+            c.execute("UPDATE users SET enabled=0 WHERE id=?",(row["uid"],)); c.execute("DELETE FROM sessions WHERE user_id=?",(row["uid"],))
+        else:
+            c.execute("UPDATE users SET enabled=1 WHERE id=?",(row["uid"],))
+            c.execute("UPDATE subscriptions SET status='active' WHERE customer_id=? AND status='pending' AND plan_id IN (SELECT id FROM plans WHERE price_minor=0)",(data.customer_id,))
+        audit(c,u["username"],"customer.registration.status",{"customer_id":data.customer_id,"status":data.status})
+        return {"ok":True,"status":data.status}
 
 @router.get("/api/plans")
 def plans():
@@ -73,7 +125,7 @@ def create_customer(data:CustomerIn,authorization:str|None=Header(default=None))
         if not plan: raise HTTPException(404,"Plan not found")
         if c.execute("SELECT 1 FROM users WHERE username=?",(data.username,)).fetchone(): raise HTTPException(409,"Username already exists")
         uid=secrets.token_hex(12); cid=secrets.token_hex(12); salt,pwhash=pw_hash(data.password)
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?,?)",(uid,data.username,"customer",salt,pwhash,time.time()))
+        c.execute("INSERT INTO users(id,username,role,salt,pwhash,created) VALUES(?,?,?,?,?,?)",(uid,data.username,"customer",salt,pwhash,time.time()))
         c.execute("INSERT INTO customers VALUES(?,?,?,?,?,?)",(cid,uid,u["id"] if u["role"]=="reseller" else None,data.full_name,"active",time.time()))
         sid=secrets.token_hex(12); now=time.time()
         sub_status="active" if plan["price_minor"]==0 else "pending"
@@ -128,6 +180,7 @@ def customer_overview(authorization:str|None=Header(default=None)):
         inv=c.execute("SELECT id,amount_minor,currency,status,created FROM invoices WHERE customer_id=? ORDER BY created DESC LIMIT 10",(cust["id"],)).fetchall()
         return {"customer":{"id":cust["id"],"full_name":cust["full_name"],"username":u["username"]},"nodes":[node_view(n) for n in nodes],"rules":[dict(x) for x in rules],"subscription":dict(sub) if sub else None,"invoices":[dict(x) for x in inv]}
 
+app.get("/register")(lambda: FileResponse(os.path.join(os.path.dirname(__file__),"..","web","register.html")))
 app.get("/customer")(lambda: FileResponse(os.path.join(os.path.dirname(__file__),"..","web","customer.html")))
 
 
