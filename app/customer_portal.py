@@ -136,3 +136,8 @@ app.get("/manage-customers")(lambda: FileResponse(os.path.join(os.path.dirname(_
 @app.get("/reseller")
 def reseller_page():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "web", "reseller.html"))
+
+
+@app.get("/transit")
+def transit_reseller_page():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "..", "web", "transit.html"))
