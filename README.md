@@ -134,3 +134,14 @@ curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Rout
 ```
 
 After installation, open `/transit-admin` through the configured HTTPS reverse proxy. Customer login is available at `/customer/transit`. Keep gateway port 7500 private and use HTTPS.
+
+
+## Local VPS nodes and customer registration
+
+- Create a node in the control panel and select **Local VPS** or **Remote VPS**. Set its public IP and region if known.
+- Copy the one-time installer command and run it as root on the Ubuntu/Debian VPS. The node agent makes outbound HTTPS heartbeats; it does not expose SSH or execute remote shell commands.
+- Heartbeats report hostname, public IP (when reachable), OS, CPU count, RAM, disk capacity and network byte counters. Nodes are shown online when a heartbeat was received within 90 seconds.
+- Public customer registration is available at `/register`; customer sign-in is at `/customer`. Passwords are PBKDF2-hashed.
+- Registration is enabled by default and administrator approval is enabled by default. Set `ZENXCLOUD_REGISTRATION_ENABLED=false` to close signups or `ZENXCLOUD_REGISTRATION_APPROVAL=false` for automatic account activation. Approve/reject pending signups in `/admin`.
+- Use HTTPS for the panel before installing nodes. Node tokens are one-time display secrets; revoke and recreate a node if a token is exposed.
+[exit status 0]

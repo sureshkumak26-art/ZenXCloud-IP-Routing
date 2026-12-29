@@ -36,17 +36,19 @@ def init():
         if 'enabled' not in user_cols: c.execute("ALTER TABLE users ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
         node_cols={r[1] for r in c.execute("PRAGMA table_info(nodes)").fetchall()}
         if "wg_public_key" not in node_cols: c.execute("ALTER TABLE nodes ADD COLUMN wg_public_key TEXT")
+        for col, ddl in {"node_type":"TEXT NOT NULL DEFAULT 'remote'","public_ip":"TEXT NOT NULL DEFAULT ''","region":"TEXT NOT NULL DEFAULT ''","os_info":"TEXT NOT NULL DEFAULT ''","cpu_count":"INTEGER NOT NULL DEFAULT 0","ram_mb":"INTEGER NOT NULL DEFAULT 0","disk_gb":"INTEGER NOT NULL DEFAULT 0"}.items():
+            if col not in node_cols: c.execute(f"ALTER TABLE nodes ADD COLUMN {col} {ddl}")
         if ADMIN_PASS and not c.execute('SELECT 1 FROM users WHERE username=?',(ADMIN,)).fetchone():
             s,h=pw_hash(ADMIN_PASS); c.execute('INSERT INTO users(id,username,role,salt,pwhash,created) VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),ADMIN,'admin',s,h,time.time()))
 init()
 
 class Login(BaseModel): username:str; password:str
-class NodeIn(BaseModel): name:str=Field(min_length=1,max_length=64); port_count:int=Field(default=100,ge=1,le=20000); assigned_ports:str|None=None; reseller_id:str|None=None; auto_forward:bool=False
+class NodeIn(BaseModel): name:str=Field(min_length=1,max_length=64); port_count:int=Field(default=100,ge=1,le=20000); assigned_ports:str|None=None; reseller_id:str|None=None; auto_forward:bool=False; node_type:str=Field(default='remote',pattern=r'^(local|remote)$'); public_ip:str=Field(default='',max_length=64); region:str=Field(default='',max_length=100)
 class ResellerIn(BaseModel): name:str=Field(min_length=1,max_length=64); assigned_ports:str
 class RuleIn(BaseModel): node_id:str; name:str='Forward'; ports:str; proto:str='tcp'; local_ip:str='127.0.0.1'; local_port:int|None=None
 class AssignIn(BaseModel): node_id:str; assigned_ports:str
 class ToggleIn(BaseModel): id:str; enabled:bool|None=None
-class Heartbeat(BaseModel): hostname:str=''; rx_bytes:int=0; tx_bytes:int=0; listening_ports:list[dict]=[]
+class Heartbeat(BaseModel): hostname:str=''; rx_bytes:int=0; tx_bytes:int=0; listening_ports:list[dict]=[]; public_ip:str=''; os_info:str=''; cpu_count:int=0; ram_mb:int=0; disk_gb:int=0
 class WireGuardRegister(BaseModel): public_key:str
 
 def parse_ranges(spec):
@@ -100,7 +102,7 @@ def allocate_overlay(c):
     raise HTTPException(503,"No free overlay address available")
 
 def node_view(n):
-    d=dict(n); d.pop('token_hash',None); d.pop('token_once',None); return d
+    d=dict(n); d.pop('token_hash',None); d.pop('token_once',None); d['online']=bool(d.get('last_seen') and d['last_seen']>time.time()-90); return d
 
 @app.get('/')
 def home(): return FileResponse(os.path.join(os.path.dirname(__file__),'..','web','index.html'))
@@ -134,6 +136,9 @@ def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
     u=auth(authorization,('admin','reseller'))
     if u['role']=='reseller' and data.reseller_id: raise HTTPException(403,'Resellers cannot assign another reseller')
     rid=data.reseller_id if u['role']=='admin' else u['id']
+    if data.public_ip:
+        try: ipaddress.ip_address(data.public_ip)
+        except ValueError: raise HTTPException(400,'Invalid node public IP address')
     with db() as c:
         pool=None
         if rid:
@@ -159,9 +164,9 @@ def create_node(data:NodeIn,authorization:str|None=Header(default=None)):
             for n in c.execute('SELECT assigned_ports FROM nodes WHERE reseller_id=? AND enabled=1',(rid,)).fetchall():
                 if overlap(rs,parse_ranges(n['assigned_ports'])): raise HTTPException(409,'Port allocation overlaps another VPS')
         nid=secrets.token_hex(8); raw=secrets.token_urlsafe(32); overlay=allocate_overlay(c)
-        c.execute('INSERT INTO nodes(id,name,token_hash,overlay_ip,assigned_ports,reseller_id,auto_forward,created) VALUES(?,?,?,?,?,?,?,?)',(nid,data.name,token_hash(raw),overlay,spec,rid,int(data.auto_forward),time.time()))
+        c.execute('INSERT INTO nodes(id,name,token_hash,overlay_ip,assigned_ports,reseller_id,auto_forward,created,node_type,public_ip,region) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(nid,data.name,token_hash(raw),overlay,spec,rid,int(data.auto_forward),time.time(),data.node_type,data.public_ip.strip(),data.region.strip()))
         audit(c,u['username'],'node.create',{'node_id':nid,'ports':spec})
-        return {'node':{'id':nid,'name':data.name,'overlay_ip':overlay,'assigned_ports':spec,'reseller_id':rid},'node_token':raw,'gateway_ip':PUBLIC_IP,'install_command':f'ZENXCLOUD_TOKEN={raw} ZENXCLOUD_CONTROL_URL={os.getenv("ZENXCLOUD_PUBLIC_URL", "https://YOUR_PANEL_DOMAIN")} bash install-node.sh'}
+        return {'node':{'id':nid,'name':data.name,'node_type':data.node_type,'public_ip':data.public_ip,'region':data.region,'overlay_ip':overlay,'assigned_ports':spec,'reseller_id':rid},'node_token':raw,'gateway_ip':PUBLIC_IP,'install_command':f'ZENXCLOUD_TOKEN={raw} ZENXCLOUD_CONTROL_URL={os.getenv("ZENXCLOUD_PUBLIC_URL", "https://YOUR_PANEL_DOMAIN")} ZENXCLOUD_REPO_REF={os.getenv("ZENXCLOUD_REPO_REF", "main")} bash <(curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Routing/{os.getenv("ZENXCLOUD_REPO_REF", "main")}/scripts/one-click-node.sh)'}
 @app.post('/api/nodes/assign')
 def assign(data:AssignIn,authorization:str|None=Header(default=None)):
     u=auth(authorization,('admin','reseller'))
@@ -283,8 +288,11 @@ def register_wireguard(data:WireGuardRegister,authorization:str|None=Header(defa
 def heartbeat(data:Heartbeat,authorization:str|None=Header(default=None)):
     if not authorization or not authorization.startswith('Bearer '): raise HTTPException(401,'Node token required')
     n=node_auth(authorization[7:])
+    if data.public_ip:
+        try: ipaddress.ip_address(data.public_ip)
+        except ValueError: raise HTTPException(400,'Invalid heartbeat public IP address')
     with db() as c:
-        c.execute('UPDATE nodes SET last_seen=?,hostname=? WHERE id=?',(time.time(),data.hostname[:128],n['id']))
+        c.execute("UPDATE nodes SET last_seen=?,hostname=?,public_ip=CASE WHEN ? != '' THEN ? ELSE public_ip END,os_info=?,cpu_count=?,ram_mb=?,disk_gb=? WHERE id=?",(time.time(),data.hostname[:128],data.public_ip,data.public_ip,data.os_info[:160],max(0,data.cpu_count),max(0,data.ram_mb),max(0,data.disk_gb),n['id']))
         c.execute('INSERT INTO traffic(node_id,rx_bytes,tx_bytes,at) VALUES(?,?,?,?)',(n['id'],max(0,data.rx_bytes),max(0,data.tx_bytes),time.time()))
         rules=c.execute('SELECT * FROM rules WHERE node_id=? AND enabled=1',(n['id'],)).fetchall()
         return {'ok':True,'node_id':n['id'],'overlay_ip':n['overlay_ip'],'assigned_ports':n['assigned_ports'],'auto_forward':bool(n['auto_forward']),'rules':[dict(r) for r in rules],'gateway_ip':PUBLIC_IP}
@@ -337,3 +345,4 @@ app.include_router(customer_router)
 # Transit IP inventory and provider management (credentials encrypted at rest).
 from app.transit_ip import router as transit_ip_router
 app.include_router(transit_ip_router)
+[exit status 0]
