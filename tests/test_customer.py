@@ -31,4 +31,3 @@ class CustomerPortalTests(unittest.TestCase):
         self.assertEqual(overview["rules"],[])
 
 if __name__=="__main__": unittest.main()
-[exit status 0]

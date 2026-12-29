@@ -144,4 +144,3 @@ After installation, open `/transit-admin` through the configured HTTPS reverse p
 - Public customer registration is available at `/register`; customer sign-in is at `/customer`. Passwords are PBKDF2-hashed.
 - Registration is enabled by default and administrator approval is enabled by default. Set `ZENXCLOUD_REGISTRATION_ENABLED=false` to close signups or `ZENXCLOUD_REGISTRATION_APPROVAL=false` for automatic account activation. Approve/reject pending signups in `/admin`.
 - Use HTTPS for the panel before installing nodes. Node tokens are one-time display secrets; revoke and recreate a node if a token is exposed.
-[exit status 0]

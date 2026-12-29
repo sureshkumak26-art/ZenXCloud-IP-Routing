@@ -19,4 +19,3 @@ if [[ -n "${ZENXCLOUD_GATEWAY_ENDPOINT:-}" || -n "${ZENXCLOUD_GATEWAY_PUBLIC_KEY
   : "${ZENXCLOUD_NODE_ADDRESS:?Set unique overlay IP, e.g. 10.77.0.2/32}"
   bash scripts/setup-wireguard-node.sh
 fi
-[exit status 0]

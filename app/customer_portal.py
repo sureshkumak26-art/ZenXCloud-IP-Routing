@@ -194,4 +194,3 @@ def reseller_page():
 @app.get("/transit")
 def transit_reseller_page():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "web", "transit.html"))
-[exit status 0]

@@ -60,4 +60,3 @@ async function toggleRule(id,enabled){try{await api('rules/toggle',{method:'POST
 async function deleteRule(id){if(!confirm('Delete this forwarding rule?'))return;try{await api('rules/delete',{method:'POST',body:JSON.stringify({id})});await refresh()}catch(e){alert(e.message)}}
 if(token){$('login').classList.add('hidden');$('app').classList.remove('hidden');refresh().catch(()=>logout())}
 </script></body></html>
-[exit status 0]

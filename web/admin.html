@@ -15,5 +15,3 @@ async function refresh(){try{let d=await api('admin/users');renderUsers(d.users)
 async function setStatus(id,enabled){try{await api('admin/users/status',{method:'POST',body:JSON.stringify({user_id:id,enabled})});$('msg').textContent='User status updated.';await refresh()}catch(e){$('msg').textContent=e.message}}
 function logout(){sessionStorage.removeItem('zx_admin_token');token='';location.reload()}$('loginBtn').onclick=login;$('logout').onclick=logout;$('reload').onclick=refresh;$('reloadRegs').onclick=refreshRegistrations;if(token)enter().catch(()=>logout());
 </script></body></html>
-[exit status 0]
-[exit status 0]

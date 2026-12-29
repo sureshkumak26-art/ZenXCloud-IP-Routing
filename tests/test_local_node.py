@@ -18,4 +18,3 @@ class LocalNodeTests(unittest.TestCase):
         self.assertGreater(row['last_seen'],0)
 
 if __name__=='__main__': unittest.main()
-[exit status 0]

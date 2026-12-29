@@ -33,4 +33,3 @@ def main():
         except Exception as e: print('heartbeat failed:',e,flush=True)
         time.sleep(max(5,INTERVAL))
 if __name__=='__main__': main()
-[exit status 0]
