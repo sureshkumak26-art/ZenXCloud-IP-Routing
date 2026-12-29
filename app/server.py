@@ -24,7 +24,7 @@ def pw_hash(p,s=None):
 def init():
     with db() as c:
         c.executescript('''
-        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE,role TEXT NOT NULL,salt TEXT NOT NULL,pwhash TEXT NOT NULL,created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE,role TEXT NOT NULL,salt TEXT NOT NULL,pwhash TEXT NOT NULL,created REAL NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS resellers(id TEXT PRIMARY KEY,name TEXT NOT NULL,port_ranges TEXT NOT NULL,key_hash TEXT NOT NULL,created REAL NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
         CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,name TEXT NOT NULL,token_hash TEXT NOT NULL,token_once TEXT,overlay_ip TEXT NOT NULL,assigned_ports TEXT NOT NULL,reseller_id TEXT,auto_forward INTEGER NOT NULL DEFAULT 0,last_seen REAL NOT NULL DEFAULT 0,hostname TEXT NOT NULL DEFAULT '',enabled INTEGER NOT NULL DEFAULT 1,created REAL NOT NULL);
@@ -32,10 +32,12 @@ def init():
         CREATE TABLE IF NOT EXISTS traffic(id INTEGER PRIMARY KEY AUTOINCREMENT,node_id TEXT NOT NULL,rx_bytes INTEGER NOT NULL,tx_bytes INTEGER NOT NULL,at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,at REAL NOT NULL);
         ''')
+        user_cols={r[1] for r in c.execute("PRAGMA table_info(users)").fetchall()}
+        if 'enabled' not in user_cols: c.execute("ALTER TABLE users ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
         node_cols={r[1] for r in c.execute("PRAGMA table_info(nodes)").fetchall()}
         if "wg_public_key" not in node_cols: c.execute("ALTER TABLE nodes ADD COLUMN wg_public_key TEXT")
         if ADMIN_PASS and not c.execute('SELECT 1 FROM users WHERE username=?',(ADMIN,)).fetchone():
-            s,h=pw_hash(ADMIN_PASS); c.execute('INSERT INTO users VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),ADMIN,'admin',s,h,time.time()))
+            s,h=pw_hash(ADMIN_PASS); c.execute('INSERT INTO users(id,username,role,salt,pwhash,created) VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),ADMIN,'admin',s,h,time.time()))
 init()
 
 class Login(BaseModel): username:str; password:str
@@ -73,8 +75,8 @@ def auth(authorization:str|None, roles=('admin','reseller','customer')):
     with db() as c:
         s=c.execute('SELECT user_id,expires FROM sessions WHERE token_hash=?',(digest,)).fetchone()
         if s and s['expires']>time.time():
-            u=c.execute('SELECT id,username,role FROM users WHERE id=?',(s['user_id'],)).fetchone()
-            if u and u['role'] in roles: return dict(u)
+            u=c.execute('SELECT id,username,role,enabled FROM users WHERE id=?',(s['user_id'],)).fetchone()
+            if u and u['enabled'] and u['role'] in roles: return dict(u)
         r=c.execute('SELECT id,name FROM resellers WHERE key_hash=? AND enabled=1',(digest,)).fetchone()
         if r and 'reseller' in roles: return {'id':r['id'],'username':r['name'],'role':'reseller'}
     raise HTTPException(401,'Invalid or expired credentials')
@@ -108,7 +110,7 @@ def health(): return {'ok':True,'service':'zenxcloud-routing','version':'0.1.0'}
 def login(data:Login):
     with db() as c:
         u=c.execute('SELECT * FROM users WHERE username=?',(data.username,)).fetchone()
-        if not u or not hmac.compare_digest(pw_hash(data.password,u['salt'])[1],u['pwhash']): raise HTTPException(401,'Invalid login')
+        if not u or not u['enabled'] or not hmac.compare_digest(pw_hash(data.password,u['salt'])[1],u['pwhash']): raise HTTPException(401,'Invalid login')
         raw=secrets.token_urlsafe(40); c.execute('INSERT INTO sessions VALUES(?,?,?)',(token_hash(raw),u['id'],time.time()+43200)); audit(c,u['username'],'login',{})
         return {'token':raw,'expires_in':43200,'role':u['role']}
 @app.get('/api/overview')
@@ -292,6 +294,43 @@ def audit_log(authorization:str|None=Header(default=None)):
     with db() as c: return {'events':[dict(x) for x in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 200').fetchall()]}
 
 
+
+class UserStatusIn(BaseModel):
+    user_id:str
+    enabled:bool
+
+@app.get('/admin')
+def admin_page(): return FileResponse(os.path.join(os.path.dirname(__file__),'..','web','admin.html'))
+
+@app.get('/settings')
+def settings_page(): return FileResponse(os.path.join(os.path.dirname(__file__),'..','web','settings.html'))
+
+@app.get('/api/admin/users')
+def admin_users(authorization:str|None=Header(default=None)):
+    auth(authorization,('admin',))
+    with db() as c:
+        return {'users':[dict(x) for x in c.execute('SELECT id,username,role,created,enabled FROM users ORDER BY created DESC').fetchall()]}
+
+@app.post('/api/admin/users/status')
+def admin_user_status(data:UserStatusIn,authorization:str|None=Header(default=None)):
+    u=auth(authorization,('admin',))
+    with db() as c:
+        target=c.execute('SELECT id,username,role FROM users WHERE id=?',(data.user_id,)).fetchone()
+        if not target: raise HTTPException(404,'User not found')
+        if target['id']==u['id'] and not data.enabled: raise HTTPException(400,'Cannot disable your own admin account')
+        if target['role']=='admin' and not data.enabled and c.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND enabled=1").fetchone()[0]<=1:
+            raise HTTPException(400,'Cannot disable the last active administrator')
+        c.execute('UPDATE users SET enabled=? WHERE id=?',(int(data.enabled),data.user_id))
+        if not data.enabled: c.execute('DELETE FROM sessions WHERE user_id=?',(data.user_id,))
+        audit(c,u['username'],'user.status',{'user_id':data.user_id,'enabled':data.enabled})
+        return {'ok':True,'enabled':data.enabled}
+
+@app.get('/api/admin/integrations/status')
+def integration_status(authorization:str|None=Header(default=None)):
+    auth(authorization,('admin',))
+    return {'cashfree':{'configured':bool(os.getenv('CASHFREE_CLIENT_ID') and os.getenv('CASHFREE_CLIENT_SECRET')),'mode':os.getenv('CASHFREE_ENV','sandbox')},'crypto':{'configured':bool(os.getenv('NOWPAYMENTS_API_KEY') and os.getenv('NOWPAYMENTS_IPN_SECRET'))},'serververse':{'configured':bool(os.getenv('SERVERVERSE_API_KEY'))},'note':'Readiness only. Provider order creation, signed webhook verification and Serververse provisioning calls are not enabled until implemented and tested.'}
+
 # Customer portal, plans and subscription foundation.
 from app.customer_portal import router as customer_router
 app.include_router(customer_router)
+[exit status 0]
