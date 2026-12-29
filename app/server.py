@@ -334,3 +334,7 @@ def integration_status(authorization:str|None=Header(default=None)):
 from app.customer_portal import router as customer_router
 app.include_router(customer_router)
 [exit status 0]
+
+# Transit IP inventory and provider management (credentials encrypted at rest).
+from app.transit_ip import router as transit_ip_router
+app.include_router(transit_ip_router)
