@@ -106,6 +106,10 @@ The firewall reconciler is **disabled by default**. Configure `ZENXCLOUD_FIREWAL
 This is still a controlled preview: the node one-click bootstrap can optionally configure the node-side WireGuard tunnel when gateway endpoint, gateway public key, and unique node overlay address are provided. The gateway peer must be registered separately. Real multi-VPS forwarding, firewall coexistence, throughput, failure recovery, reseller isolation and security testing on your own VPS fleet are not yet verified. Do not sell or expose production traffic until those tests pass.
 
 
+## Reseller console
+
+The dedicated reseller dashboard is available at `/reseller`. Admins create reseller accounts and allocate non-overlapping port pools; each reseller signs in with its one-time API key, allocates nodes from its pool, creates forwarding rules within those allocations, and manages customers at `/manage-customers`. See [docs/RESELLER-GUIDE.md](docs/RESELLER-GUIDE.md). This is a control-plane dashboard; it does not by itself prove that public traffic is forwarding successfully.
+
 ## Customer portal
 
 See [docs/CUSTOMER-PORTAL.md](docs/CUSTOMER-PORTAL.md). Admins and resellers can use `/manage-customers` to create customer accounts, assign nodes, and create plans. Customers sign in at `/customer` to view assigned nodes, manage allowed forwarding rules, and view subscription/invoice records. Payment collection is not connected.
