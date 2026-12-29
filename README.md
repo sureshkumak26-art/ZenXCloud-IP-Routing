@@ -113,3 +113,24 @@ The dedicated reseller dashboard is available at `/reseller`. Admins create rese
 ## Customer portal
 
 See [docs/CUSTOMER-PORTAL.md](docs/CUSTOMER-PORTAL.md). Admins and resellers can use `/manage-customers` to create customer accounts, assign nodes, and create plans. Customers sign in at `/customer` to view assigned nodes, manage allowed forwarding rules, and view subscription/invoice records. Payment collection is not connected.
+
+## Multi-provider Transit IP management (preview branch)
+
+The `feature/complete-admin-user-and-settings-panels` branch adds a dedicated admin Transit IP console at `/transit-admin` and a customer Transit IP page at `/customer/transit`.
+
+- Add multiple upstream providers (ServerVerse Labs, generic HTTPS REST providers, and manual inventory).
+- Store provider API credentials encrypted with Fernet using `ZENXCLOUD_SECRET`; credentials are never returned by the API.
+- Import IPv4/IPv6 addresses, prefix lengths, gateways and provider notes into a central inventory.
+- Assign and revoke IPs for active customer accounts; customers see only their own active assignments.
+- Admin APIs: `GET/POST /api/admin/providers`, `POST /api/admin/providers/status`, `GET/POST /api/admin/transit-ips`, `POST /api/admin/transit-ips/assign`, `POST /api/admin/transit-ips/revoke`.
+- Customer API: `GET /api/customer/transit-ips`.
+
+Provider API keys and base URLs can be saved, but automatic provider synchronization/provisioning is intentionally adapter-gated. The ServerVerse IP-list and token endpoints must be implemented from its official API schema; the panel does not guess undocumented endpoints or claim live provider sync. Manual IP inventory and customer allocation are available now.
+
+Preview one-click install from this branch (Ubuntu 22.04):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sureshkumak26-art/ZenXCloud-IP-Routing/feature/complete-admin-user-and-settings-panels/scripts/one-click-gateway.sh | sudo bash
+```
+
+After installation, open `/transit-admin` through the configured HTTPS reverse proxy. Customer login is available at `/customer/transit`. Keep gateway port 7500 private and use HTTPS.
